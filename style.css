@@ -85,7 +85,7 @@ button { cursor: pointer; border: 0; background: none; }
 .row.me .line { flex-direction: row-reverse; }
 .time { font-size: 10.5px; color: var(--side-text); opacity: .85; white-space: nowrap; flex-shrink: 0; }
 .bub {
-  position: relative; padding: 8px 11px; border-radius: 16px; font-size: 15px; line-height: 1.45;
+  position: relative; padding: 8px 11px; border-radius: 16px; font-size: 13.5px; line-height: 1.5;
   white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; min-width: 0;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
@@ -99,6 +99,7 @@ button { cursor: pointer; border: 0; background: none; }
 
 /* 테마 말풍선(그림) — app.js 가 border-image 를 넣음 */
 .themed .bub { border-radius: 0; background: none !important; border-style: solid; border-color: transparent; }
+.themed .bub { padding: 4px 6px; }   /* 테마 말풍선 안쪽 여백 — 더 넓게: 숫자 키우기, 좁게: 줄이기 */
 
 .pic, .card { width: 200px; border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.3); }
 .pic { aspect-ratio: 3/4; } .pic.land, .card.land { aspect-ratio: 4/3; }
@@ -170,7 +171,7 @@ details summary { cursor: pointer; font-size: 14px; padding: 6px 0; }
   background-image: repeating-linear-gradient(transparent 0 30px, #f0dcd6 30px 31px); background-origin: content-box; }
 .paper .date { display: block; font-size: 13px; line-height: 31px; color: #9a8478; }
 .thread { margin-top: 14px; }
-.thread .row .bub { font-size: 14px; }
+.thread .row .bub { font-size: 13px; }
 .busy { text-align: center; color: var(--side-text); font-size: 14px; padding: 14px; animation: blink 1.4s infinite; }
 
 /* 덮는 창 */
