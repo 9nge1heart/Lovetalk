@@ -99,7 +99,6 @@ button { cursor: pointer; border: 0; background: none; }
 
 /* 테마 말풍선(그림) — app.js 가 border-image 를 넣음 */
 .themed .bub { border-radius: 0; background: none !important; border-style: solid; border-color: transparent; }
-.themed .bub { padding: 7px 10px !important; }   /* 테마 말풍선 안쪽 여백 — 더 넓게: 숫자 키우기, 좁게: 줄이기 */
 
 .pic, .card { width: 200px; border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.3); }
 .pic { aspect-ratio: 3/4; } .pic.land, .card.land { aspect-ratio: 4/3; }
