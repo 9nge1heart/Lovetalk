@@ -1,4 +1,25 @@
 /* Lovetalk — 기본 색은 티타임 로즈 브라운. 테마 파일을 불러오면 app.js 가 변수·이미지를 덮어씀 */
+@font-face {
+    font-family: 'PfStardust30S';
+    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2506-1@1.0/PFStardustS.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'PfStardust30S';
+    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2506-1@1.0/PFStardustSBold.woff2') format('woff2');
+    font-weight: 700;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'PfStardust30S';
+    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2506-1@1.0/PFStardustSExtraBold.woff2') format('woff2');
+    font-weight: 800;
+    font-display: swap;
+}
+
 :root {
   --bg: #624e42;            /* 채팅방 바탕 */
   --bg-img: none;
@@ -11,7 +32,7 @@
   --accent: #ffe9e9;
   --panel: #fffaf8; --panel-text: #3a322e; --panel-sub: #8a7a72; --line: rgba(102,66,66,.15);
   --field: #fff;
-  --font: -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  --font: 'PfStardust30S', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
