@@ -191,10 +191,11 @@ function applyTheme(t) {
   let css = `:root.themed{--bg:${c.bg};--head:${c.header};--head-text:${c.headerText};--me:${c.me};--me-text:${c.meBubbleText};`
     + `--you:${c.you};--you-text:${c.youBubbleText};--input-bg:${c.inputBg};--input-text:${c.inputText};--send-bg:${c.sendBg};`
     + `--send-icon:${c.sendIcon};--accent:${c.accent};--bg-img:url("${im.chatBg}")}`;
+  const BUB_EXTRA = [3, 4, 3, 4];   // 말풍선 안쪽 여백 추가(px): 위 오른쪽 아래 왼쪽 — 더 넓게: 키우기, 좁게: 줄이기
   const sel = { me2: '.themed .row.me .bub', me1: '.themed .row.me .bub.b1', you2: '.themed .row.ai .bub', you1: '.themed .row.ai .bub.b1' };
   for (const k of ['me2', 'me1', 'you2', 'you1']) {
     const n = (t.nine || {})[k]; if (!n || !im[k]) continue;
-    const w = n.slice.map(x => (x / sc).toFixed(2) + 'px').join(' '), p = n.pad.map(x => (x / sc).toFixed(2) + 'px').join(' ');
+    const w = n.slice.map(x => (x / sc).toFixed(2) + 'px').join(' '), p = n.pad.map((x, i) => (x / sc + BUB_EXTRA[i]).toFixed(2) + 'px').join(' ');
     css += `${sel[k]}{border-width:0;border-image:url("${im[k]}") ${n.slice.join(' ')} fill / ${w} stretch;padding:${p};`
       + `min-width:${(n.w / sc).toFixed(1)}px;min-height:${(n.h / sc).toFixed(1)}px}`;
   }
