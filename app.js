@@ -7,6 +7,7 @@ const FB = () => ({ chat: [], letters: {}, memory: { summary: '', upto: '' } });
 const OOC_G = /\*\s*OOC\s*[:：][\s\S]*?\*/gi;
 const OOC_1 = /\*\s*OOC\s*[:：][\s\S]*?\*/i;
 const PHOTO = /^\(\s*사진\s*[:：]\s*([\s\S]+?)\s*\)$/;
+const EMO = /^\(\s*이모티콘\s*[:：]\s*([^()]+?)\s*\)$/;
 const isPC = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const DEF = {
   ai_name: '비우주', user_name: '차성하', timezone: 'Asia/Seoul', prompt: {},
@@ -19,7 +20,7 @@ const S = {
   cfg: null, cfgMissing: false, chat: FB(), shown: 200, busy: false, again: false, timer: null,
   saving: Promise.resolve(), pending: new Set(), failed: new Set(), ai: Promise.resolve(),
   letterBusy: null, replyBusy: null, memBusy: false, openLetter: null,
-  draft: null, dirty: new Set(), memDraft: null, theme: null, tab: 'chat'
+  draft: null, dirty: new Set(), memDraft: null, theme: null, tab: 'chat', emos: []
 };
 
 /* ------------------------------------------------------------ 작은 도구 */
@@ -288,6 +289,7 @@ function buildShell() {
   const ta = h('textarea', { id: 'msg', rows: 1, placeholder: '메시지 입력' });
   const file = h('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: () => { const f = file.files[0]; file.value = ''; if (f) sendPhoto(f); } });
   ta.addEventListener('input', autosize);
+  ta.addEventListener('focus', () => toggleEmo(false));
   ta.addEventListener('keydown', e => { if (isPC && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
   const list = h('div', { id: 'list' });
   list.addEventListener('scroll', () => {
@@ -300,14 +302,18 @@ function buildShell() {
         h('button', { class: 'ic', title: '하트', onclick: openFavs }, '♡'),
         h('button', { class: 'ic', title: '새로 고침', onclick: () => reload(true) }, '↻')),
       list,
+      h('div', { id: 'emo-picker', class: 'emo-picker hidden' }),
       h('div', { class: 'composer' },
-        h('button', { class: 'plus', onclick: () => file.click() }, '+'), file, ta,
+        h('button', { class: 'plus', onclick: () => file.click() }, '+'), file,
+        h('button', { class: 'plus emo-btn', title: '이모티콘', onpointerdown: e => e.preventDefault(), onclick: toggleEmo }, '☺'),
+        ta,
         h('button', { class: 'send', onpointerdown: e => e.preventDefault(), onclick: send }, '➤'))),
     h('div', { class: 'page hidden', id: 'pg-letter' }),
     h('div', { class: 'page hidden', id: 'pg-set' }),
     h('nav', { class: 'tabs' }, [['chat', '채팅', '💬'], ['letter', '편지', '💌'], ['set', '설정', '⚙️']].map(([k, label, ic]) =>
       h('button', { class: 'tab-' + k, onclick: () => showTab(k) }, h('i', null, ic), label))),
     h('div', { id: 'toast' }));
+  renderPicker();
 }
 function autosize() { const ta = $('#msg'); if (!ta) return; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; }
 function renderTop() {
@@ -316,6 +322,7 @@ function renderTop() {
 }
 function showTab(k) {
   S.tab = k;
+  if (k !== 'chat') toggleEmo(false);
   for (const t of ['chat', 'letter', 'set']) {
     $('#pg-' + t).classList.toggle('hidden', t !== k);
     $('.tab-' + t).classList.toggle('on', t === k);
@@ -329,7 +336,7 @@ async function start(tab) {
   applyTheme(themeCache());
   renderTop(); showTab('chat');
   try {
-    const [c, ch] = await Promise.all([Core.readJSON(CONFIG, null), Core.readJSON(CHAT, FB())]);
+    const [c, ch] = await Promise.all([Core.readJSON(CONFIG, null), Core.readJSON(CHAT, FB()), loadEmos()]);
     S.cfg = c.data || {}; S.cfgMissing = !c.data;
     setChat(ch.data);
     renderTop(); renderChat('bottom');
@@ -350,6 +357,37 @@ async function reload(say) {
   } catch (e) { handleErr(e, '불러오지 못했어요'); }
 }
 
+/* ------------------------------------------------------------ 이모티콘 (emo/emo.json · 암호화 안 함) */
+const emoOf = id => S.emos.find(e => e.id === id);
+const emoSrc = e => 'emo/' + e.file;
+async function loadEmos() {
+  try {
+    const r = await fetch('emo/emo.json?t=' + Date.now(), { cache: 'no-store' });
+    const list = r.ok ? await r.json() : [];
+    S.emos = Array.isArray(list) ? list.filter(e => e && e.id && e.file) : [];
+  } catch (e) { S.emos = []; }
+  renderPicker();
+}
+function renderPicker() {
+  const p = $('#emo-picker'); if (!p) return;
+  p.replaceChildren(...(S.emos.length
+    ? S.emos.map(e => h('button', { title: e.desc || e.id, onclick: () => sendEmo(e.id) },
+        h('img', { src: emoSrc(e), alt: e.desc || e.id, loading: 'lazy' })))
+    : [h('div', { class: 'emo-none' }, 'emo/emo.json에 이모티콘을 넣어 주세요')]));
+}
+function toggleEmo(force) {
+  const p = $('#emo-picker'); if (!p) return;
+  const open = typeof force === 'boolean' ? force : p.classList.contains('hidden');
+  p.classList.toggle('hidden', !open);
+  const b = $('.emo-btn'); if (b) b.classList.toggle('on', open);
+  const l = $('#list'); if (open && l) l.scrollTop = l.scrollHeight;
+}
+function sendEmo(id) {
+  toggleEmo(false);
+  addMine({ id: uid('m'), from: 'me', text: '', emo: id, at: stamp() });
+  schedule();
+}
+
 /* ------------------------------------------------------------ 채팅 */
 function msgContent(m, first, ro) {
   const out = [], txt = stripOOC(m.text);
@@ -358,6 +396,13 @@ function msgContent(m, first, ro) {
     const img = h('img', { alt: '' }), box = hook(h('div', { class: 'pic' + (m.land ? ' land' : '') }, img));
     Core.imageURL(m.img).then(u => { if (u) { img.src = u; box.onclick = () => viewer(u); } }).catch(() => {});
     out.push(box);
+  }
+  const emoId = m.emo || (m.from === 'ai' && (EMO.exec(txt) || [])[1]);
+  if (emoId) {
+    const e = emoOf(emoId);
+    out.push(hook(e ? h('div', { class: 'emo' }, h('img', { src: emoSrc(e), alt: e.desc || e.id }))
+                    : h('div', { class: 'bub' + (first ? ' b1' : '') }, `(${emoId})`)));
+    return out;
   }
   const ph = m.from === 'ai' && PHOTO.exec(txt);
   if (ph) out.push(hook(h('div', { class: 'card land' }, h('b', null, '📷'), ph[1])));
@@ -486,19 +531,17 @@ async function editMsg(id) {
 }
 function msgMenu(id) {
   const m = S.chat.chat.find(y => y.id === id); if (!m) return;
-  menu([
-    [m.fav ? '♡ 하트 빼기' : '♥ 하트', () => patchMsg(id, x => { if (x.fav) delete x.fav; else x.fav = true; }, '하트')],
-    ['수정', () => editMsg(id)],
-    ['복사', () => copy(stripOOC(m.text) || m.text || '')],
-    ['삭제', async () => {
-      if (!(await ask('이 메시지를 지울까요?', '삭제', true))) return;
-      S.chat.chat = S.chat.chat.filter(y => y.id !== id); renderChat('keep');
-      Core.modifyJSON(CHAT, FB(), d => { d.chat = (d.chat || []).filter(y => y.id !== id); }, '삭제')
-        .catch(e => { handleErr(e, '지우지 못했어요'); reload(); });
-    }]
-  ]);
+  const items = [[m.fav ? '♡ 하트 빼기' : '♥ 하트', () => patchMsg(id, x => { if (x.fav) delete x.fav; else x.fav = true; }, '하트')]];
+  if (!m.emo) items.push(['수정', () => editMsg(id)], ['복사', () => copy(stripOOC(m.text) || m.text || '')]);
+  items.push(['삭제', async () => {
+    if (!(await ask('이 메시지를 지울까요?', '삭제', true))) return;
+    S.chat.chat = S.chat.chat.filter(y => y.id !== id); renderChat('keep');
+    Core.modifyJSON(CHAT, FB(), d => { d.chat = (d.chat || []).filter(y => y.id !== id); }, '삭제')
+      .catch(e => { handleErr(e, '지우지 못했어요'); reload(); });
+  }]);
+  menu(items);
 }
-function preview(m) { return m.img ? '[사진]' : (stripOOC(m.text) || (hasOOC(m.text) ? '[OOC]' : '')); }
+function preview(m) { return m.img ? '[사진]' : m.emo ? '[이모티콘]' : (stripOOC(m.text) || (hasOOC(m.text) ? '[OOC]' : '')); }
 function openFavs() {
   const o = overlay('하트 모아 보기');
   const favs = S.chat.chat.filter(m => m.fav).reverse();
@@ -630,7 +673,8 @@ const PROMPTS = [
   ['chat', '메시지 쓰는 법', '채팅 답장을 쓰는 방식', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'],
   ['letter', '편지 쓰는 법', '하루 한 통 편지를 쓰는 방식', '손편지. 500~900자. 오늘 나눈 이야기를 떠올리며.'],
   ['reply', '답글 쓰는 법', '편지에 단 내 답장에 다는 답글', '짧은 추신. 2~5문장.'],
-  ['photo', '사진 규칙', '{ai}이(가) 가끔 보내는 (사진: 설명) 카드 규칙. 안 보내게 하려면 "사진은 보내지 마."', '비우면 기본 규칙']
+  ['photo', '사진 규칙', '{ai}이(가) 가끔 보내는 (사진: 설명) 카드 규칙. 안 보내게 하려면 "사진은 보내지 마."', '비우면 기본 규칙'],
+  ['emo', '이모티콘 규칙', '{ai}이(가) 이모티콘을 보내는 규칙. 안 보내게 하려면 "이모티콘은 보내지 마."', '비우면 기본 규칙']
 ];
 function markDirty(p) { S.dirty.add(p); savebar(); }
 function fText(p, label, ph) {
