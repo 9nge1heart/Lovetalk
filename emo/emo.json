@@ -1,0 +1,5 @@
+[
+ {"id": "hug", "file": "hug.png", "desc": "꼭 안아 주는"},
+ {"id": "heart", "file": "heart.gif", "desc": "하트 날리는"},
+ {"id": "sulk", "file": "sulk.png", "desc": "삐진"}
+]
