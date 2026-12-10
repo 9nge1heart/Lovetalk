@@ -1,5 +1,11 @@
 [
- {"id": "hug", "file": "hug.png", "desc": "꼭 안아 주는"},
- {"id": "heart", "file": "heart.gif", "desc": "하트 날리는"},
- {"id": "sulk", "file": "sulk.png", "desc": "삐진"}
+ {"id": "love", "file": "love.png", "desc": "사랑해"},
+ {"id": "E", "file": "E.png", "desc": "삐질삐질"},
+ {"id": "th", "file": "th.png", "desc": "고마워"},
+ {"id": "r", "file": "r.png", "desc": "오래 기다림"},
+ {"id": "hmm", "file": "hmm.png", "desc": "멀뚱멀뚱"},
+ {"id": "no", "file": "no.png", "desc": "생각하기를 관둠"},
+ {"id": "ha", "file": "ha.png", "desc": "슬퍼"},
+ {"id": "bye", "file": "bye.png", "desc": "잘가"},
+ {"id": "gn", "file": "gn.png", "desc": "잘자"}
 ]
