@@ -7,6 +7,7 @@
   python ai.py apply  p.json                       # 만든 결과를 최신 data/chat.json 에 덧붙임 (두 번 해도 같음)
 
 필요한 Secret: GEMINI_API_KEY (서브 키 GEMINI_API_KEY_2 ~ _4 는 있으면 한도 찰 때 차례로), VAULT_KEY
+이모티콘 목록: emo/emo.json (암호화 안 함) — [{"id": "hug", "file": "hug.png", "desc": "꼭 안아 주는"}, ...]
 공개 저장소의 Actions 기록은 누구나 볼 수 있으니 대화 내용은 절대 print 하지 않음.
 """
 import argparse
@@ -27,6 +28,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 STORE = 'data/chat.json'
 CONFIG = 'data/config.json'
 ARCHIVE = 'data/archive/'
+EMO_FILE = 'emo/emo.json'
 KEEP_DAYS = 90
 TXT = 'ENC1.'
 
@@ -189,6 +191,29 @@ def system_prompt(cfg):
     return '\n\n'.join(parts)
 
 
+# ---------------------------------------------------------------- 이모티콘 (emo/emo.json)
+EMOS = {}                           # id → 설명 (main 에서 채움)
+EMO = re.compile(r'\(\s*이모티콘\s*[:：]\s*([^()]+?)\s*\)')
+EMO_RULE = ('- 가끔 상황에 어울릴 때 이모티콘을 보낼 수 있어. '
+            '그때는 말풍선 하나를 통째로 (이모티콘: 이름) 형식으로 써. 이름은 아래 목록에 있는 것만.')
+
+
+def load_emos():
+    try:
+        with open(path(EMO_FILE), encoding='utf-8') as f:
+            return {str(e['id']): str(e.get('desc') or '') for e in json.load(f) if isinstance(e, dict) and e.get('id')}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def said(r):
+    """AI 에게 보여 줄 메시지 내용 (이모티콘은 이름 + 설명으로)"""
+    if r.get('emo'):
+        d = EMOS.get(r['emo'], '')
+        return f"(이모티콘: {r['emo']}{' — ' + d if d else ''})"
+    return r.get('text') or ''
+
+
 # ---------------------------------------------------------------- Gemini 호출 (모델 차례로 · 키 차례로)
 KEY_NAMES = ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4']
 SAFETY = [{'category': c, 'threshold': 'BLOCK_ONLY_HIGH'} for c in (
@@ -292,7 +317,7 @@ def load_store():
     view = []                       # AI 에게 보여 줄 땐 OOC 를 뺀 대화 (지시만 있던 메시지는 없는 걸로)
     for r in s['chat']:
         t = re.sub(r'[ \t]{2,}', ' ', OOC_RE.sub(' ', str(r.get('text') or ''))).strip()
-        if r.get('from') == 'me' and not t and not r.get('img'):
+        if r.get('from') == 'me' and not t and not r.get('img') and not r.get('emo'):
             continue
         view.append(dict(r, text=t))
     s['view'] = view
@@ -315,7 +340,7 @@ def history(store, cfg, n=None, days=None):
         t = f"[{r['at'][5:16].replace('T', ' ')}] {who(cfg, r)}: "
         if r.get('img'):
             return t + f"(사진을 보냄{' — 아래 첨부' if r.get('_new') else ''}) {r.get('text') or ''}".rstrip()
-        return t + r['text']
+        return t + said(r)
     return '\n'.join(line(r) for r in rows)
 
 
@@ -330,12 +355,17 @@ PHOTO_RULE = ('- 아주 가끔(대화 여러 번에 한 번 정도), 상황에 �
 SENT_END = re.compile(r'(?<=[.!?…~])\s+(?=\S)')
 
 
+def special(p):
+    """따로 떨어져야 하는 말풍선 (사진 카드 · 이모티콘)"""
+    return PHOTO.fullmatch(p) or EMO.fullmatch(p)
+
+
 def clean(text):
     text = re.sub(r'\*[^*\n]+\*', '', text)
     lines = []
     for l in text.split('\n'):
         t = l.strip()
-        if re.fullmatch(r'\([^()]*\)', t) and not PHOTO.fullmatch(t):
+        if re.fullmatch(r'\([^()]*\)', t) and not special(t):
             continue
         t = re.sub(r'^\[[0-9: \-]+\]\s*', '', t)                      # [11-28 14:30] 같은 시각 표시
         lines.append(t)
@@ -346,6 +376,7 @@ def bubbles(cfg, text):
     limit = int(C(cfg, 'max_bubbles'))
     name = re.escape(C(cfg, 'ai_name'))
     text = PHOTO.sub(lambda m: f'\n(사진: {m.group(1).strip()})\n', clean(text))
+    text = EMO.sub(lambda m: f'\n(이모티콘: {m.group(1).strip()})\n', text)
     parts = []
     for p in re.split(r'\n+', text):
         p = re.sub(rf'^{name}\s*[:：]\s*', '', p.strip()).strip().strip('"“”').strip()
@@ -354,16 +385,30 @@ def bubbles(cfg, text):
     if C(cfg, 'one_sentence'):      # 말풍선 하나에 한 문장
         out = []
         for p in parts:
-            out += [p] if PHOTO.fullmatch(p) else [x.strip() for x in SENT_END.split(p) if x.strip()]
+            out += [p] if special(p) else [x.strip() for x in SENT_END.split(p) if x.strip()]
         parts = out
-    while len(parts) > limit:       # 넘치면 뒤에서부터 옆 말풍선과 합침 (말이 잘리지 않게, 사진은 따로)
+    while len(parts) > limit:       # 넘치면 뒤에서부터 옆 말풍선과 합침 (말이 잘리지 않게, 사진·이모티콘은 따로)
         i = next((i for i in range(len(parts) - 1, 0, -1)
-                  if not PHOTO.fullmatch(parts[i]) and not PHOTO.fullmatch(parts[i - 1])), None)
+                  if not special(parts[i]) and not special(parts[i - 1])), None)
         if i is None:
             parts = parts[:limit]
             break
         parts[i - 1:i + 1] = [parts[i - 1] + ' ' + parts[i]]
     return parts or ['…']
+
+
+def to_items(parts):
+    """말풍선 글 → 저장할 메시지 내용. 목록에 없는 이모티콘은 버림"""
+    items = []
+    for b in parts:
+        m = EMO.fullmatch(b)
+        if m:
+            k = m.group(1).strip()
+            if k in EMOS:
+                items.append({'text': '', 'emo': k})
+            continue
+        items.append({'text': b})
+    return items or [{'text': '…'}]
 
 
 # ---------------------------------------------------------------- 내 메시지에 답장
@@ -401,12 +446,15 @@ def make_chat(store, cfg):
               f"# 쓰는 법\n{names(cfg, P(cfg, 'chat', '짧은 말풍선 1~3개. 메신저처럼 자연스럽게.'))}\n"
               f"- 말풍선마다 줄을 바꿔. 메시지 본문만, 최대 {C(cfg, 'max_bubbles')}줄.\n"
               f"{names(cfg, P(cfg, 'photo', PHOTO_RULE))}")
+    if EMOS:
+        prompt += ('\n' + names(cfg, P(cfg, 'emo', EMO_RULE)) + '\n'
+                   + '\n'.join(f'  {k}: {v}' if v else f'  {k}' for k, v in EMOS.items()))
     if imgs:
         prompt += fix_josa(f'\n- {u}이(가) 사진을 보냈어 (첨부). 사진을 직접 보고 그 내용에 맞게 반응해.')
     text, model = gemini(models(cfg, 'light'), system_prompt(cfg), prompt, temperature=float(C(cfg, 'temperature')),
                          think_level=think(cfg, 'chat'), images=imgs)
     at = stamp()
-    patch = {'chat': [{'id': new_id('a'), 'from': 'ai', 'text': b, 'at': at, 'model': model} for b in bubbles(cfg, text)],
+    patch = {'chat': [dict({'id': new_id('a'), 'from': 'ai', 'at': at, 'model': model}, **it) for it in to_items(bubbles(cfg, text))],
              'answered_upto': max(r['at'] for r in pending)}
     mem = make_memory(store, cfg, extra_chat=patch['chat'])
     if mem:
@@ -466,7 +514,7 @@ def make_memory(store, cfg, extra_chat=(), letter=None, force=False):
         return None
     if not rows and not letter:
         return None
-    convo = '\n'.join(f"[{r['at'][5:16].replace('T', ' ')}] {who(cfg, r)}: {r.get('text') or '(사진)'}" for r in rows[-200:])
+    convo = '\n'.join(f"[{r['at'][5:16].replace('T', ' ')}] {who(cfg, r)}: {said(r) or '(사진)'}" for r in rows[-200:])
     lt = f"\n\n# 오늘 쓴 편지\n{letter[1]}" if letter else ''
     u, a = C(cfg, 'user_name'), C(cfg, 'ai_name')
     prompt = (fix_josa(f"아래는 기존 기억과 그 뒤로 나눈 대화야. {a}이(가) {u}와(과) 대화할 때 참고할 기억을 ") +
@@ -549,6 +597,7 @@ def main():
         TZ = ZoneInfo(C(cfg, 'timezone'))
     except Exception:
         pass
+    EMOS.update(load_emos())
     if a.mode == 'apply':
         try:
             with open(a.patch, encoding='utf-8') as f:
